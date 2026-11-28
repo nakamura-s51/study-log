@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Study Log</title>
   <!-- ?v= の数字は「版」です。更新したら数字を変えると、スマホでも新しいファイルが読み込まれます -->
-  <link rel="stylesheet" href="style.css?v=2026111701">
+  <link rel="stylesheet" href="style.css?v=2026112804">
 </head>
 <body>
   <main class="app">
@@ -30,24 +30,48 @@
       <a href="#records">一覧</a>
     </nav>
 
-    <section class="summary-grid" aria-label="学習時間の合計と連続記録">
-      <article class="summary-item summary-today">
+    <!-- 画面のタイマー：科目を選ばずにすぐ始めて、終わってから科目を選びます（設定で「時間で知らせる」に切り替えられます） -->
+    <section id="quickStart" class="quick-start" aria-labelledby="quickStartTitle">
+      <div class="quick-start-copy">
+        <p class="eyebrow">JUST 5 MINUTES</p>
+        <h2 id="quickStartTitle">まずは5分だけ</h2>
+        <p id="quickStartMessage" class="quick-start-message" aria-live="polite">科目は、終わってから選べます</p>
+      </div>
+      <time id="quickStartDisplay" class="quick-start-display" hidden>05:00</time>
+      <div class="quick-start-actions">
+        <button id="quickStartButton" class="quick-start-button" type="button">▶ 5分だけやってみる</button>
+        <button id="quickFinishButton" class="primary-button" type="button" hidden>終了して記録する</button>
+      </div>
+      <div id="quickSubjectPicker" class="quick-subject-picker" hidden>
+        <p id="quickSubjectTitle" class="quick-subject-title">何を勉強しましたか？</p>
+        <div id="quickSubjectList" class="quick-subject-list" role="radiogroup" aria-labelledby="quickSubjectTitle"></div>
+        <label class="quick-memo" for="quickMemoInput">
+          <span>ひとことメモ <small>任意</small></span>
+          <input id="quickMemoInput" type="text" maxlength="100" placeholder="例：単語を20個、問題集を3ページ">
+        </label>
+        <div class="quick-subject-actions">
+          <button id="quickSaveButton" class="primary-button" type="button">記録する</button>
+          <button id="quickDiscardButton" class="secondary-button" type="button">記録しないで閉じる</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 習慣が続いているかを見る3つの数字（今日・今週・連続） -->
+    <section class="summary-grid" aria-label="今日・今週・連続記録">
+      <article id="todayCard" class="summary-item summary-today">
         <p class="summary-label">今日</p>
         <p id="todayTotal" class="summary-value">0時間</p>
-        <p id="dailyGoalText" class="streak-message" hidden></p>
+        <p id="todayStepText" class="streak-message">5分だけやってみよう</p>
       </article>
-      <article class="summary-item summary-week">
-        <p class="summary-label">今週 <span id="weekRangeLabel">月曜から今日まで</span></p>
-        <p id="weekTotal" class="summary-value">0時間</p>
-      </article>
-      <article class="summary-item summary-month">
-        <p class="summary-label">今月</p>
-        <p id="monthTotal" class="summary-value">0時間</p>
+      <article id="weekCard" class="summary-item summary-week">
+        <p class="summary-label">今週 <span id="weekRangeLabel">月曜から</span></p>
+        <ol id="weekDots" class="week-dots" aria-label="今週、勉強した日"></ol>
+        <p id="weekDaysText" class="streak-message">0日 / 週3日</p>
       </article>
       <article class="summary-item summary-streak">
         <p class="summary-label">連続記録</p>
         <p id="streakValue" class="summary-value">🔥 0日</p>
-        <p id="streakMessage" class="streak-message">今日から記録を始めよう</p>
+        <p id="streakMessage" class="streak-message">今日の5分で、始めよう</p>
       </article>
     </section>
 
@@ -63,22 +87,9 @@
         </div>
       </div>
 
-      <div id="timerPanel" class="timer-panel">
-        <div class="timer-copy">
-          <p class="eyebrow">FOCUS TIMER</p>
-          <p id="timerStatus" class="timer-status" aria-live="polite">科目を選んで計測を開始</p>
-          <div class="timer-mode" role="radiogroup" aria-label="タイマーの使い方">
-            <label><input type="radio" name="timerMode" value="stopwatch"><span>測るだけ</span></label>
-            <label><input type="radio" name="timerMode" value="alarm"><span>時間で知らせる</span></label>
-          </div>
-        </div>
-        <time id="timerDisplay" class="timer-display">00:00:00</time>
-        <div class="timer-actions">
-          <button id="startTimerButton" class="secondary-button" type="button">開始</button>
-          <button id="stopTimerButton" class="primary-button" type="button" hidden>終了して記録</button>
-        </div>
-      </div>
-
+      <!-- タイマーを押し忘れたときや、あとから書き足したいときに使います（ふだんはたたんでおく） -->
+      <details id="manualEntry" class="manual-entry">
+        <summary>＋ 時間を手で入力して記録する</summary>
       <form id="studyForm" class="study-form">
         <div class="form-row">
           <div class="field field-date">
@@ -112,6 +123,7 @@
           <p id="formMessage" class="form-message" aria-live="polite"></p>
         </div>
       </form>
+      </details>
     </section>
 
     <section id="insights" class="insights-grid" data-dashboard-block="insights" aria-label="学習状況">
@@ -148,6 +160,7 @@
             <button id="nextMonth" type="button" aria-label="次の月">›</button>
           </div>
         </div>
+        <p id="calendarMonthTotal" class="calendar-month-total">この月の合計 0時間</p>
         <div id="weekdayRow" class="weekday-row" aria-hidden="true">
           <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
         </div>
@@ -171,20 +184,10 @@
         <div class="section-heading">
           <div>
             <p class="eyebrow">GOALS & EXAM</p>
-            <h2 id="goalTitle">目標と試験日</h2>
+            <h2 id="goalTitle">試験日</h2>
           </div>
         </div>
-        <!-- 目標時間・試験名・試験日の入力は「設定」に移しました。ここでは進み具合だけを表示します -->
-        <div class="goal-summary">
-          <p class="goal-summary-label">今週の目標時間</p>
-          <p class="goal-summary-value"><strong id="weeklyGoalDone">0時間</strong> / <span id="weeklyGoalTotal">10時間</span></p>
-          <div class="goal-progress-copy">
-            <div id="goalProgress" class="goal-progress" role="progressbar" aria-label="今週の目標達成率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <span id="goalProgressBar"></span>
-            </div>
-            <p id="weeklyGoalText">目標まであと 10時間</p>
-          </div>
-        </div>
+        <!-- 週の目標（日数）は、上の「今週」に表示します。ここでは試験日を表示します -->
         <p id="examCountdown" class="exam-countdown">試験日を登録するとカウントダウンします</p>
         <button id="openGoalSettingsButton" class="secondary-button goal-settings-button" type="button">目標・試験日を変更する</button>
       </section>
@@ -239,12 +242,8 @@
           <h3 id="studySettingsTitle">学習</h3>
           <div class="settings-fields study-settings-fields">
             <div class="field">
-              <label for="dailyGoalInput">1日の目標</label>
-              <div class="settings-number"><input id="dailyGoalInput" type="number" min="0" max="1440" step="5" required><span>分</span></div>
-            </div>
-            <div class="field">
-              <label for="settingsWeeklyGoalInput">1週間の目標</label>
-              <div class="settings-number"><input id="settingsWeeklyGoalInput" type="number" min="1" max="168" step="0.5" required><span>時間</span></div>
+              <label for="settingsWeeklyGoalInput">1週間の目標（5分以上勉強する日）</label>
+              <div class="settings-number"><input id="settingsWeeklyGoalInput" type="number" min="1" max="7" step="1" required><span>日</span></div>
             </div>
             <div class="field">
               <label for="weekStartSelect">週の始まり</label>
@@ -262,7 +261,7 @@
               <input id="settingsExamDateInput" type="date">
             </div>
           </div>
-          <p class="settings-help settings-help-after">1日の目標を 0 分にすると、今日の目標は表示されません。</p>
+          <p class="settings-help settings-help-after">5分でも勉強した日を1日と数えます。休む日があっても大丈夫なくらいの日数がおすすめです。</p>
 
           <h4 class="settings-subtitle">科目</h4>
           <p class="settings-help">入力の候補と、グラフの色に使われます。名前を変えると、これまでの記録の科目名も変わります。</p>
@@ -277,6 +276,11 @@
 
         <section class="settings-group" aria-labelledby="timerSettingsTitle">
           <h3 id="timerSettingsTitle">タイマー</h3>
+          <fieldset class="card-timer-setting">
+            <legend>画面のタイマー</legend>
+            <label><input id="cardTimerQuick" type="radio" name="cardTimer" value="quick"><span>まずは5分（5分で知らせて、そのまま続ける）</span></label>
+            <label><input id="cardTimerAlarm" type="radio" name="cardTimer" value="alarm"><span>時間で知らせる（下の集中時間で知らせて、休憩も数える）</span></label>
+          </fieldset>
           <div class="settings-fields timer-settings-fields">
             <div class="field">
               <label for="focusMinutesInput">集中時間</label>
@@ -288,7 +292,7 @@
             </div>
             <label class="settings-toggle" for="timerSoundInput">
               <input id="timerSoundInput" type="checkbox">
-              <span>終了時に音を鳴らす</span>
+              <span>知らせるときに音を鳴らす</span>
             </label>
           </div>
         </section>
@@ -336,6 +340,6 @@
       </section>
     </dialog>
   </main>
-  <script src="script.js?v=2026111701"></script>
+  <script src="script.js?v=2026112804"></script>
 </body>
 </html>

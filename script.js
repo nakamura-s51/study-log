@@ -4,13 +4,18 @@ const dateInput = document.getElementById("dateInput");
 const subjectInput = document.getElementById("subjectInput");
 const durationInput = document.getElementById("durationInput");
 const memoInput = document.getElementById("memoInput");
+// 手で記録する欄（ふだんはたたんでおく）です。
+const manualEntry = document.getElementById("manualEntry");
 const recordList = document.getElementById("recordList");
 const emptyMessage = document.getElementById("emptyMessage");
 const formMessage = document.getElementById("formMessage");
 const submitButton = document.getElementById("submitButton");
 const cancelEditButton = document.getElementById("cancelEditButton");
 const storageKey = "app08-study-records";
+// 前の版のタイマーの保存場所です（今は使わないが、残っていたら引き継いで消すため）。
 const timerStorageKey = "app08-active-timer";
+// 画面のタイマー（まずは5分 / 時間で知らせる）の保存場所です。
+const quickStorageKey = "app08-quick-start";
 const goalStorageKey = "app08-study-goals";
 const todoStorageKey = "app08-study-todos";
 const themeStorageKey = "app08-theme";
@@ -35,12 +40,6 @@ const todoForm = document.getElementById("todoForm");
 const todoInput = document.getElementById("todoInput");
 const todoList = document.getElementById("todoList");
 const calendarGrid = document.getElementById("calendarGrid");
-const timerPanel = document.getElementById("timerPanel");
-const timerDisplay = document.getElementById("timerDisplay");
-const timerStatus = document.getElementById("timerStatus");
-const startTimerButton = document.getElementById("startTimerButton");
-const stopTimerButton = document.getElementById("stopTimerButton");
-const dailyGoalInput = document.getElementById("dailyGoalInput");
 const settingsWeeklyGoalInput = document.getElementById("settingsWeeklyGoalInput");
 const weekStartSelect = document.getElementById("weekStartSelect");
 const settingsExamNameInput = document.getElementById("settingsExamNameInput");
@@ -50,7 +49,6 @@ const newSubjectColor = document.getElementById("newSubjectColor");
 const newSubjectName = document.getElementById("newSubjectName");
 const addSubjectButton = document.getElementById("addSubjectButton");
 const subjectMessage = document.getElementById("subjectMessage");
-const timerModeInputs = document.querySelectorAll('input[name="timerMode"]');
 
 // 重ならない ID を作ります（科目や ToDo で使います）。
 function makeId() {
@@ -103,7 +101,8 @@ let settings = {
   dailyGoalMinutes: 60,
   weekStart: "monday",
   subjects: null,
-  timerMode: "alarm"
+  // 画面のタイマー：quick = まずは5分、alarm = 時間で知らせる
+  cardTimer: "quick"
 };
 try {
   const savedSettings = JSON.parse(localStorage.getItem(settingsStorageKey));
@@ -126,7 +125,7 @@ function normalizeStudySettings() {
   const dailyGoal = Number(settings.dailyGoalMinutes);
   settings.dailyGoalMinutes = Number.isFinite(dailyGoal) ? Math.min(1440, Math.max(0, Math.round(dailyGoal))) : 60;
   settings.weekStart = settings.weekStart === "sunday" ? "sunday" : "monday";
-  settings.timerMode = settings.timerMode === "stopwatch" ? "stopwatch" : "alarm";
+  settings.cardTimer = settings.cardTimer === "alarm" ? "alarm" : "quick";
   settings.subjects = normalizeSubjects(settings.subjects)
     || defaultSubjects.map((subject) => ({ ...subject, id: makeId() }));
 }
@@ -176,11 +175,15 @@ if (!subjectsWereSaved) {
 }
 
 // 目標とToDoも、記録とは別の名前でlocalStorageへ保存します。
-let goals = { weeklyHours: 10, examName: "", examDate: "" };
+// 「今日の一歩」は、この分数以上勉強した日です（今週の日数も、これで数えます）。
+const habitStepMinutes = 5;
+
+// weeklyDays：1週間に何日勉強するか（時間ではなく日数の目標）
+let goals = { weeklyDays: 3, examName: "", examDate: "" };
 let todos = [];
 try {
   const savedGoals = JSON.parse(localStorage.getItem(goalStorageKey));
-  if (savedGoals && Number.isFinite(savedGoals.weeklyHours)) {
+  if (savedGoals && typeof savedGoals === "object") {
     goals = { ...goals, ...savedGoals };
   }
   const savedTodos = JSON.parse(localStorage.getItem(todoStorageKey)) || [];
@@ -188,19 +191,22 @@ try {
     todos = savedTodos.filter((todo) => todo && typeof todo.text === "string");
   }
 } catch (error) {
-  goals = { weeklyHours: 10, examName: "", examDate: "" };
+  goals = { weeklyDays: 3, examName: "", examDate: "" };
   todos = [];
+}
+normalizeGoals();
+
+// 目標の形をそろえます（前の版の「週◯時間」は使わず、日数の目標にします）。
+function normalizeGoals() {
+  const days = Math.round(Number(goals.weeklyDays));
+  goals.weeklyDays = Number.isFinite(days) ? Math.min(7, Math.max(1, days)) : 3;
+  goals.examName = typeof goals.examName === "string" ? goals.examName : "";
+  goals.examDate = typeof goals.examDate === "string" ? goals.examDate : "";
+  delete goals.weeklyHours;
 }
 
 // 編集中の記録IDです。何も編集していないときはnullです。
 let editingId = null;
-let activeTimer = null;
-let timerInterval = null;
-try {
-  activeTimer = JSON.parse(localStorage.getItem(timerStorageKey));
-} catch (error) {
-  activeTimer = null;
-}
 
 // 配列の内容をlocalStorageへ保存します。
 function saveRecords() {
@@ -343,8 +349,7 @@ newSubjectName.addEventListener("keydown", (event) => {
 
 // 設定画面を開くときに、今の設定を入力欄へ入れます。
 function fillStudySettings() {
-  dailyGoalInput.value = String(settings.dailyGoalMinutes);
-  settingsWeeklyGoalInput.value = String(goals.weeklyHours);
+  settingsWeeklyGoalInput.value = String(goals.weeklyDays);
   weekStartSelect.value = settings.weekStart;
   settingsExamNameInput.value = goals.examName || "";
   settingsExamDateInput.value = goals.examDate || "";
@@ -403,9 +408,9 @@ settingsForm.addEventListener("submit", (event) => {
     soundEnabled: timerSoundInput.checked,
     theme: themeSelect.value,
     textSize: textSizeSelect.value,
-    dailyGoalMinutes: Number(dailyGoalInput.value),
+    dailyGoalMinutes: settings.dailyGoalMinutes,
     weekStart: weekStartSelect.value,
-    timerMode: settings.timerMode,
+    cardTimer: cardTimerAlarmInput.checked ? "alarm" : "quick",
     subjects: draftSubjects.map((subject) => ({ ...subject, name: subject.name.trim() }))
   };
   normalizeStudySettings();
@@ -414,10 +419,11 @@ settingsForm.addEventListener("submit", (event) => {
 
   // 1週間の目標と試験日は、「目標と試験日」と同じデータに保存します。
   goals = {
-    weeklyHours: Number(settingsWeeklyGoalInput.value),
+    weeklyDays: Number(settingsWeeklyGoalInput.value),
     examName: settingsExamNameInput.value.trim(),
     examDate: settingsExamDateInput.value
   };
+  normalizeGoals();
   localStorage.setItem(goalStorageKey, JSON.stringify(goals));
 
   if (recordsChanged) {
@@ -427,9 +433,7 @@ settingsForm.addEventListener("submit", (event) => {
   applyTextSize(settings.textSize);
   renderSubjectOptions();
   renderRecords();
-  if (!activeTimer) {
-    renderTimerDisplay();
-  }
+  renderQuickStart();
   settingsMessage.textContent = "設定を保存しました";
   settingsDialog.close();
 });
@@ -439,6 +443,7 @@ settingsDialog.addEventListener("close", () => {
   focusMinutesInput.value = String(settings.focusMinutes);
   breakMinutesInput.value = String(settings.breakMinutes);
   timerSoundInput.checked = settings.soundEnabled;
+  fillCardTimerSetting();
   applyTheme(settings.theme);
   applyTextSize(settings.textSize);
 });
@@ -504,60 +509,6 @@ function formatClock(totalSeconds) {
   return `${hours}:${minutes}:${seconds}`;
 }
 
-// タイマーの表示を更新します。
-// 「測るだけ」は 0 から増えていき、「時間で知らせる」は設定の時間から減っていきます。
-function renderTimerDisplay() {
-  if (!activeTimer) {
-    timerDisplay.textContent = settings.timerMode === "stopwatch"
-      ? "00:00:00"
-      : `${String(settings.focusMinutes).padStart(2, "0")}:00`;
-    return;
-  }
-
-  if (activeTimer.mode === "stopwatch") {
-    const elapsed = Math.max(0, Math.floor((Date.now() - activeTimer.startedAt) / 1000));
-    timerDisplay.textContent = formatClock(elapsed);
-    return;
-  }
-
-  const phaseMinutes = activeTimer.phase === "break" ? activeTimer.breakMinutes : activeTimer.focusMinutes;
-  const phaseStartedAt = activeTimer.phaseStartedAt || activeTimer.startedAt;
-  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - phaseStartedAt) / 1000));
-  const remainingSeconds = Math.max(0, phaseMinutes * 60 - elapsedSeconds);
-  const minutes = String(Math.floor(remainingSeconds / 60)).padStart(2, "0");
-  const seconds = String(remainingSeconds % 60).padStart(2, "0");
-  timerDisplay.textContent = `${minutes}:${seconds}`;
-
-  if (remainingSeconds === 0) {
-    completeTimerPhase();
-  }
-}
-
-// 計測中は日付・科目・手入力時間を固定します。
-function setTimerRunning(isRunning) {
-  timerPanel.classList.toggle("is-running", isRunning);
-  dateInput.disabled = isRunning;
-  subjectInput.disabled = isRunning;
-  durationInput.disabled = isRunning;
-  submitButton.disabled = isRunning;
-  startTimerButton.disabled = isRunning;
-  stopTimerButton.hidden = !isRunning;
-  timerModeInputs.forEach((input) => {
-    input.disabled = isRunning;
-  });
-  if (!isRunning) {
-    timerStatus.textContent = "科目を選んで計測を開始";
-    return;
-  }
-  if (activeTimer.mode === "stopwatch") {
-    timerStatus.textContent = `${activeTimer.subject}を計測中`;
-    stopTimerButton.textContent = "終了して記録";
-    return;
-  }
-  timerStatus.textContent = activeTimer.phase === "break" ? "休憩中" : `${activeTimer.subject}を集中計測中`;
-  stopTimerButton.textContent = activeTimer.phase === "break" ? "休憩を終了" : "集中を終了して記録";
-}
-
 // タイマー終了音が設定されているときだけ、短い音を鳴らします。
 function playTimerSound() {
   if (!settings.soundEnabled) {
@@ -603,150 +554,6 @@ function getAudioContext() {
     sharedAudioContext.resume();
   }
   return sharedAudioContext;
-}
-
-// 集中時間を、通常の学習記録として保存します。
-function saveTimerRecord(minutes) {
-  records.push({
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    date: activeTimer.date,
-    subject: activeTimer.subject,
-    minutes: Math.max(1, minutes),
-    memo: memoInput.value.trim(),
-    createdAt: Date.now()
-  });
-  saveRecords();
-  renderRecords();
-}
-
-// 計測を完全に終了し、次の学習を始められる状態へ戻します。
-function finishTimerSession(statusMessage) {
-  clearInterval(timerInterval);
-  timerInterval = null;
-  activeTimer = null;
-  localStorage.removeItem(timerStorageKey);
-  setTimerRunning(false);
-  timerStatus.textContent = statusMessage;
-  renderTimerDisplay();
-  studyForm.reset();
-  dateInput.value = todayText;
-}
-
-// 集中時間が終わったら記録し、休憩時間へ切り替えます。
-function completeTimerPhase() {
-  if (!activeTimer) {
-    return;
-  }
-
-  if (activeTimer.phase === "focus") {
-    const finishedTimer = activeTimer;
-    saveTimerRecord(finishedTimer.focusMinutes);
-    playTimerSound();
-    activeTimer = {
-      ...finishedTimer,
-      phase: "break",
-      phaseStartedAt: Date.now(),
-      memo: memoInput.value.trim()
-    };
-    localStorage.setItem(timerStorageKey, JSON.stringify(activeTimer));
-    timerStatus.textContent = `集中終了。${activeTimer.breakMinutes}分休憩しましょう`;
-    stopTimerButton.textContent = "休憩を終了";
-    renderTimerDisplay();
-    formMessage.textContent = `${finishedTimer.subject}を${formatDuration(finishedTimer.focusMinutes)}で記録しました`;
-    return;
-  }
-
-  playTimerSound();
-  finishTimerSession("休憩終了。次の学習を始めましょう");
-}
-
-// 選択中の科目でタイマーを開始し、開始時刻を保存します。
-function startTimer() {
-  const subject = subjectInput.value.trim();
-  if (!subject) {
-    // メッセージは画面の下のほうだと見えないので、タイマーの中に表示します。
-    timerStatus.textContent = "先に下の「科目」を選んでください";
-    timerStatus.classList.add("is-warning");
-    subjectInput.classList.add("needs-input");
-    subjectInput.focus();
-    return;
-  }
-  if (editingId) {
-    timerStatus.textContent = "記録の編集中はタイマーを開始できません";
-    timerStatus.classList.add("is-warning");
-    return;
-  }
-  timerStatus.classList.remove("is-warning");
-  subjectInput.classList.remove("needs-input");
-
-  if (settings.timerMode === "alarm" && settings.soundEnabled) {
-    getAudioContext();
-  }
-
-  activeTimer = {
-    mode: settings.timerMode,
-    startedAt: Date.now(),
-    phaseStartedAt: Date.now(),
-    phase: "focus",
-    focusMinutes: settings.focusMinutes,
-    breakMinutes: settings.breakMinutes,
-    date: dateInput.value || todayText,
-    subject,
-    memo: memoInput.value.trim()
-  };
-  localStorage.setItem(timerStorageKey, JSON.stringify(activeTimer));
-  setTimerRunning(true);
-  renderTimerDisplay();
-  timerInterval = window.setInterval(renderTimerDisplay, 1000);
-  formMessage.textContent = "計測を開始しました";
-  if (activeTimer.mode === "alarm" && !settings.soundEnabled) {
-    timerStatus.textContent = `${subject}を集中計測中（音は設定でオンにできます）`;
-  }
-}
-
-// 集中を手動終了するか、休憩をスキップします。
-function stopTimer() {
-  if (!activeTimer) {
-    return;
-  }
-
-  if (activeTimer.mode === "stopwatch" || activeTimer.phase === "focus") {
-    const elapsedMinutes = Math.round((Date.now() - activeTimer.phaseStartedAt) / 60000);
-    const subject = activeTimer.subject;
-    saveTimerRecord(elapsedMinutes);
-    finishTimerSession(`${subject}の学習を記録しました`);
-    formMessage.textContent = `${subject}を${formatDuration(Math.max(1, elapsedMinutes))}で記録しました`;
-    return;
-  }
-
-  finishTimerSession("休憩を終了しました");
-}
-
-// ページを再読み込みしたとき、計測中ならタイマーを復元します。
-function restoreTimer() {
-  if (!activeTimer || !Number.isFinite(activeTimer.startedAt) || !activeTimer.subject || !activeTimer.date) {
-    activeTimer = null;
-    localStorage.removeItem(timerStorageKey);
-    return;
-  }
-
-  if (activeTimer.mode !== "stopwatch") {
-    activeTimer.mode = "alarm";
-  }
-  if (!activeTimer.phase) {
-    activeTimer.phase = "focus";
-    activeTimer.phaseStartedAt = activeTimer.startedAt;
-    activeTimer.focusMinutes = settings.focusMinutes;
-    activeTimer.breakMinutes = settings.breakMinutes;
-  }
-
-  dateInput.value = activeTimer.date;
-  ensureSubjectOption(activeTimer.subject);
-  subjectInput.value = activeTimer.subject;
-  memoInput.value = activeTimer.memo || "";
-  setTimerRunning(true);
-  renderTimerDisplay();
-  timerInterval = window.setInterval(renderTimerDisplay, 250);
 }
 
 // 週の始まりの曜日の番号です（日曜 = 0、月曜 = 1）。
@@ -886,6 +693,13 @@ function renderCalendar() {
   }).format(shownMonth);
   calendarGrid.innerHTML = "";
 
+  // 見ている月の合計（前の月・次の月に切り替えると、その月の合計になります）
+  const monthText = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const monthMinutes = records
+    .filter((record) => record.date.startsWith(monthText))
+    .reduce((total, record) => total + record.minutes, 0);
+  document.getElementById("calendarMonthTotal").textContent = `この月の合計 ${formatDuration(monthMinutes)}`;
+
   for (let blank = 0; blank < firstWeekday; blank += 1) {
     const emptyDay = document.createElement("span");
     emptyDay.className = "calendar-empty";
@@ -956,32 +770,12 @@ function renderStreak() {
   document.getElementById("streakValue").textContent = `🔥 ${streak}日`;
   document.getElementById("streakMessage").textContent = streak > 0
     ? `${streak}日連続で勉強中！`
-    : "今日から記録を始めよう";
+    : "今日の5分で、また始めよう";
 }
 
 // 今週の目標の進み具合と、試験日までの日数を表示します。
 function renderGoalProgress() {
   const today = new Date();
-  const todayText = toDateText(today);
-  const weekStart = getWeekStartText(today);
-  const weekMinutes = records
-    .filter((record) => record.date >= weekStart && record.date <= todayText)
-    .reduce((total, record) => total + record.minutes, 0);
-  const goalMinutes = goals.weeklyHours * 60;
-  const remainingMinutes = Math.max(0, goalMinutes - weekMinutes);
-  const progress = goalMinutes > 0 ? Math.min(100, Math.round((weekMinutes / goalMinutes) * 100)) : 0;
-  // 「0時間 / 10時間」の形で、今週の分と目標を並べます。
-  document.getElementById("weeklyGoalDone").textContent = formatDuration(weekMinutes);
-  document.getElementById("weeklyGoalTotal").textContent = formatDuration(goalMinutes);
-  const goalText = document.getElementById("weeklyGoalText");
-  goalText.textContent = remainingMinutes > 0
-    ? `あと ${formatDuration(remainingMinutes)}（${progress}%）`
-    : "今週の目標を達成しました！";
-
-  const progressBar = document.getElementById("goalProgress");
-  progressBar.setAttribute("aria-valuenow", String(progress));
-  document.getElementById("goalProgressBar").style.width = `${progress}%`;
-
   const countdown = document.getElementById("examCountdown");
   if (!goals.examDate) {
     countdown.textContent = "試験日を設定すると、ここでカウントダウンします";
@@ -1053,38 +847,61 @@ function renderTodos() {
 function renderTotals() {
   const today = new Date();
   const todayText = toDateText(today);
-  const currentMonth = todayText.slice(0, 7);
-  const weekStartText = getWeekStartText(today);
 
-  const todayMinutes = records
-    .filter((record) => record.date === todayText)
-    .reduce((total, record) => total + record.minutes, 0);
-  const weekMinutes = records
-    .filter((record) => record.date >= weekStartText && record.date <= todayText)
-    .reduce((total, record) => total + record.minutes, 0);
-  const monthMinutes = records
-    .filter((record) => record.date.startsWith(currentMonth))
-    .reduce((total, record) => total + record.minutes, 0);
-
+  // 今日：時間と、「今日の一歩（5分）」ができたかどうか
+  const todayMinutes = getDayMinutes(todayText);
+  const stepDone = todayMinutes >= habitStepMinutes;
   document.getElementById("todayTotal").textContent = formatDuration(todayMinutes);
-  document.getElementById("weekTotal").textContent = formatDuration(weekMinutes);
-  document.getElementById("monthTotal").textContent = formatDuration(monthMinutes);
-  document.getElementById("weekRangeLabel").textContent = settings.weekStart === "sunday"
-    ? "日曜から今日まで"
-    : "月曜から今日まで";
+  document.getElementById("todayCard").classList.toggle("is-done", stepDone);
+  document.getElementById("todayStepText").textContent = stepDone
+    ? "✓ 今日の一歩 クリア"
+    : "今日はまだ。5分だけやってみよう";
 
-  // 1日の目標（0分のときは表示しない）
-  const dailyGoalText = document.getElementById("dailyGoalText");
-  const dailyGoal = settings.dailyGoalMinutes;
-  dailyGoalText.hidden = dailyGoal === 0;
-  if (dailyGoal > 0) {
-    const remaining = dailyGoal - todayMinutes;
-    dailyGoalText.textContent = remaining > 0
-      ? `目標 ${formatDuration(dailyGoal)}まで あと ${formatDuration(remaining)}`
-      : "今日の目標を達成しました！";
-  }
+  renderWeekDots(today);
   renderStreak();
   renderGoalProgress();
+}
+
+// その日に勉強した合計の分数を返します。
+function getDayMinutes(dateText) {
+  return records
+    .filter((record) => record.date === dateText)
+    .reduce((total, record) => total + record.minutes, 0);
+}
+
+// 今週：曜日ごとに、5分以上勉強した日を ● で表示します。
+function renderWeekDots(today) {
+  const weekDots = document.getElementById("weekDots");
+  const weekdayNames = ["日", "月", "火", "水", "木", "金", "土"];
+  const [startYear, startMonth, startDay] = getWeekStartText(today).split("-").map(Number);
+  const todayText = toDateText(today);
+  let doneDays = 0;
+  weekDots.innerHTML = "";
+
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = new Date(startYear, startMonth - 1, startDay + offset);
+    const dateText = toDateText(date);
+    const done = getDayMinutes(dateText) >= habitStepMinutes;
+    if (done) {
+      doneDays += 1;
+    }
+    const item = document.createElement("li");
+    item.className = "week-dot";
+    item.classList.toggle("is-done", done);
+    item.classList.toggle("is-today", dateText === todayText);
+    item.classList.toggle("is-future", dateText > todayText);
+    item.textContent = weekdayNames[date.getDay()];
+    item.setAttribute("aria-label", `${weekdayNames[date.getDay()]}曜日、${done ? "勉強した" : "まだ"}`);
+    weekDots.appendChild(item);
+  }
+
+  document.getElementById("weekRangeLabel").textContent = settings.weekStart === "sunday" ? "日曜から" : "月曜から";
+  const goalDays = goals.weeklyDays;
+  const weekDaysText = document.getElementById("weekDaysText");
+  document.getElementById("weekCard").classList.toggle("is-done", doneDays >= goalDays);
+  weekDaysText.textContent = doneDays >= goalDays
+    ? `${doneDays}日 / 週${goalDays}日　今週の目標クリア 🎉`
+    : `${doneDays}日 / 週${goalDays}日　あと${goalDays - doneDays}日`;
 }
 
 // 記録を一覧に並べ、編集・削除ボタンを用意します。
@@ -1166,6 +983,8 @@ function startEditing(record) {
   cancelEditButton.hidden = false;
   formMessage.textContent = "記録を編集しています";
   document.getElementById("formTitle").textContent = "学習記録を編集";
+  manualEntry.open = true;
+  manualEntry.scrollIntoView({ behavior: "smooth", block: "start" });
   subjectInput.focus();
 }
 
@@ -1379,10 +1198,12 @@ backupFileInput.addEventListener("change", async () => {
     records = normalizedRecords;
     saveRecords();
     localStorage.removeItem(timerStorageKey);
+    localStorage.removeItem(quickStorageKey);
 
     if (backup && !Array.isArray(backup)) {
       if (backup.goals) {
         goals = { ...goals, ...backup.goals };
+        normalizeGoals();
         localStorage.setItem(goalStorageKey, JSON.stringify(goals));
       }
       if (Array.isArray(backup.todos)) {
@@ -1414,33 +1235,13 @@ clearDataButton.addEventListener("click", () => {
     return;
   }
 
-  [storageKey, timerStorageKey, goalStorageKey, todoStorageKey, themeStorageKey, settingsStorageKey, blockOrderStorageKey]
+  [storageKey, timerStorageKey, quickStorageKey, goalStorageKey, todoStorageKey, themeStorageKey, settingsStorageKey, blockOrderStorageKey]
     .forEach((key) => localStorage.removeItem(key));
   window.location.reload();
 });
 
 // 編集をやめるボタンを設定します。
 cancelEditButton.addEventListener("click", cancelEditing);
-
-// タイマーの開始・終了ボタンを設定します。
-startTimerButton.addEventListener("click", startTimer);
-
-// タイマーの使い方（測るだけ / 時間で知らせる）を切り替えて、保存します。
-timerModeInputs.forEach((input) => {
-  input.checked = input.value === settings.timerMode;
-  input.addEventListener("change", () => {
-    if (activeTimer) {
-      return;
-    }
-    settings.timerMode = input.value;
-    localStorage.setItem(settingsStorageKey, JSON.stringify(settings));
-    renderTimerDisplay();
-    timerStatus.classList.remove("is-warning");
-    timerStatus.textContent = settings.timerMode === "stopwatch"
-      ? "0 から時間を測ります（止めるまで続きます）"
-      : `${settings.focusMinutes}分たったら知らせます`;
-  });
-});
 
 // 「＋ 科目を追加・編集する」を選んだら、設定画面を開きます。
 let lastSubjectValue = "";
@@ -1460,19 +1261,8 @@ subjectInput.addEventListener("change", () => {
 
 // 科目を選んだら、注意の表示を元に戻します。
 subjectInput.addEventListener("input", () => {
-  if (subjectInput.value && subjectInput.value !== manageSubjectsValue && !activeTimer) {
+  if (subjectInput.value && subjectInput.value !== manageSubjectsValue) {
     subjectInput.classList.remove("needs-input");
-    timerStatus.classList.remove("is-warning");
-    timerStatus.textContent = "開始を押すと計測が始まります";
-  }
-});
-stopTimerButton.addEventListener("click", stopTimer);
-
-// 計測中に入力したメモを一時保存し、再読み込み後にも残します。
-memoInput.addEventListener("input", () => {
-  if (activeTimer) {
-    activeTimer.memo = memoInput.value.trim();
-    localStorage.setItem(timerStorageKey, JSON.stringify(activeTimer));
   }
 });
 
@@ -1512,10 +1302,358 @@ document.getElementById("nextMonth").addEventListener("click", () => {
   renderCalendar();
 });
 
+// ===== 画面のタイマー（まずは5分 / 時間で知らせる） =====
+// 始めるハードルを下げるため、科目を選ばずにすぐ始めて、終わってから科目を選びます。
+// 知らせる時間（5分、または設定の集中時間）になっても止めずに、そのまま数え続けます。
+// 状態（phase）は次の4つです。
+//   なし（null） … 始める前
+//   "running"    … 計測中（知らせる時間まではカウントダウン、そのあとは合計時間を表示）
+//   "picking"    … 科目とメモを入れて記録する
+//   "break"      … 休憩中（「時間で知らせる」のときだけ）
+const quickMinutes = 5;
+const quickStartPanel = document.getElementById("quickStart");
+const quickStartTitle = document.getElementById("quickStartTitle");
+const quickStartMessage = document.getElementById("quickStartMessage");
+const quickStartDisplay = document.getElementById("quickStartDisplay");
+const quickStartButton = document.getElementById("quickStartButton");
+const quickFinishButton = document.getElementById("quickFinishButton");
+const quickSubjectPicker = document.getElementById("quickSubjectPicker");
+const quickSubjectList = document.getElementById("quickSubjectList");
+const quickMemoInput = document.getElementById("quickMemoInput");
+const quickSaveButton = document.getElementById("quickSaveButton");
+const quickDiscardButton = document.getElementById("quickDiscardButton");
+const cardTimerQuickInput = document.getElementById("cardTimerQuick");
+const cardTimerAlarmInput = document.getElementById("cardTimerAlarm");
+
+let quickTimer = null;
+let quickInterval = null;
+let quickSelectedSubject = "";
+
+// ほめる言葉です。毎回同じにならないよう、この中からランダムに選びます。
+const quickDoneMessages = [
+  "5分できました 🎉",
+  "5分達成！ 始められたのがすごい ✨",
+  "ナイス！ 最初の一歩をふみ出せました 👏",
+  "5分クリア！ その調子です 🌱"
+];
+const quickSavedMessages = [
+  "よくがんばりました！",
+  "今日の自分をほめてあげましょう 🌸",
+  "小さな積み重ねが力になります 💪",
+  "また明日も5分から始めましょう 😊"
+];
+
+// 配列の中から1つをランダムに選びます。
+function pickMessage(messages) {
+  return messages[Math.floor(Math.random() * messages.length)];
+}
+
+// 保存されていた状態を読み込みます。
+try {
+  quickTimer = JSON.parse(localStorage.getItem(quickStorageKey));
+} catch (error) {
+  quickTimer = null;
+}
+
+// 前の版のタイマーで計測中だったら、新しいタイマーに引き継ぎます（知らせる時間は過ぎた扱い）。
+try {
+  const oldTimer = JSON.parse(localStorage.getItem(timerStorageKey));
+  if (!quickTimer && oldTimer && Number.isFinite(oldTimer.startedAt) && oldTimer.phase !== "break") {
+    quickTimer = {
+      phase: "running",
+      startedAt: oldTimer.phaseStartedAt || oldTimer.startedAt,
+      date: oldTimer.date || todayText,
+      notifyMinutes: 0,
+      notified: true,
+      subject: oldTimer.subject,
+      memo: oldTimer.memo || ""
+    };
+  }
+} catch (error) {
+  // 読めないときは引き継がない
+}
+localStorage.removeItem(timerStorageKey);
+
+// 状態を保存します（ページを閉じても、開き直したときに続きから表示するため）。
+function saveQuickTimer() {
+  if (quickTimer) {
+    localStorage.setItem(quickStorageKey, JSON.stringify(quickTimer));
+  } else {
+    localStorage.removeItem(quickStorageKey);
+  }
+}
+
+// 今の設定で、何分たったら知らせるかを返します。
+function getNotifyMinutes() {
+  return settings.cardTimer === "alarm" ? settings.focusMinutes : quickMinutes;
+}
+
+// 始めてから何秒たったかを返します（記録する画面では、止めた時点で固定します）。
+function getQuickElapsedSeconds() {
+  const endAt = quickTimer.stoppedAt || Date.now();
+  return Math.max(0, Math.floor((endAt - quickTimer.startedAt) / 1000));
+}
+
+// 記録する分数です（最低1分）。
+function getQuickMinutes() {
+  return Math.max(1, Math.round(getQuickElapsedSeconds() / 60));
+}
+
+// 前回記録した科目を返します（記録がなければ、設定の一番上の科目）。
+function getLastSubject() {
+  const latest = [...records].sort((first, second) => (second.createdAt || 0) - (first.createdAt || 0))[0];
+  if (latest && settings.subjects.some((subject) => subject.name === latest.subject)) {
+    return latest.subject;
+  }
+  return settings.subjects[0] ? settings.subjects[0].name : "";
+}
+
+// 秒数を「分:秒」の文字にします（60分をこえたら「時:分:秒」）。
+function formatShortClock(totalSeconds) {
+  if (totalSeconds >= 3600) {
+    return formatClock(totalSeconds);
+  }
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
+// 科目のボタンを並べます。選んでいる科目には色を付けます。
+function renderQuickSubjects() {
+  quickSubjectList.innerHTML = "";
+  settings.subjects.forEach((subject) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quick-subject";
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(subject.name === quickSelectedSubject));
+    button.style.setProperty("--subject-color", subject.color);
+    button.textContent = subject.name;
+    button.addEventListener("click", () => {
+      quickSelectedSubject = subject.name;
+      renderQuickSubjects();
+    });
+    quickSubjectList.appendChild(button);
+  });
+  quickSaveButton.disabled = !quickSelectedSubject;
+}
+
+// 始める前の表示（タイトル・ボタン・説明）を、設定に合わせて作ります。
+function renderQuickIdleText() {
+  if (settings.cardTimer === "alarm") {
+    quickStartTitle.textContent = "集中タイマー";
+    quickStartButton.textContent = `▶ ${settings.focusMinutes}分 集中する`;
+    return `${settings.focusMinutes}分たったら知らせます。科目は終わってから選べます`;
+  }
+  quickStartTitle.textContent = "まずは5分だけ";
+  quickStartButton.textContent = "▶ 5分だけやってみる";
+  return "科目は、終わってから選べます";
+}
+
+// 今の状態に合わせて、表示とボタンを切り替えます。
+function renderQuickStart() {
+  const phase = quickTimer ? quickTimer.phase : null;
+  quickStartPanel.dataset.phase = phase === "running" && quickTimer.notified ? "notified" : (phase || "idle");
+
+  quickStartButton.hidden = phase !== null;
+  quickFinishButton.hidden = phase !== "running" && phase !== "break";
+  quickStartDisplay.hidden = phase === null || phase === "picking";
+  quickSubjectPicker.hidden = phase !== "picking";
+
+  if (phase === null) {
+    quickStartMessage.textContent = renderQuickIdleText();
+    return;
+  }
+
+  if (phase === "running") {
+    renderRunning();
+    return;
+  }
+
+  if (phase === "break") {
+    renderBreak();
+    return;
+  }
+
+  // picking：科目とメモを入れて記録する
+  quickStartMessage.textContent = `${formatDuration(getQuickMinutes())} 勉強しました。何を勉強しましたか？`;
+  renderQuickSubjects();
+}
+
+// 計測中の表示です。知らせる時間までは残り時間、そのあとは合計時間を表示します。
+function renderRunning() {
+  const elapsed = getQuickElapsedSeconds();
+  const notifySeconds = quickTimer.notifyMinutes * 60;
+  quickFinishButton.textContent = "終了して記録する";
+
+  // 知らせる時間になったら、1回だけ音とメッセージで知らせます（止めずに続けます）。
+  if (!quickTimer.notified && elapsed >= notifySeconds) {
+    quickTimer.notified = true;
+    quickTimer.doneMessage = quickTimer.notifyMinutes === quickMinutes
+      ? pickMessage(quickDoneMessages)
+      : `${quickTimer.notifyMinutes}分たちました 🎉`;
+    saveQuickTimer();
+    playTimerSound();
+    quickStartPanel.dataset.phase = "notified";
+  }
+
+  if (!quickTimer.notified) {
+    quickStartDisplay.textContent = formatShortClock(notifySeconds - elapsed);
+    quickStartMessage.textContent = quickTimer.notifyMinutes === quickMinutes
+      ? "いい調子！ まずは5分"
+      : "集中しています";
+    return;
+  }
+
+  quickStartDisplay.textContent = formatShortClock(elapsed);
+  quickStartMessage.textContent = quickTimer.notifyMinutes === quickMinutes
+    ? `${quickTimer.doneMessage || quickDoneMessages[0]} このまま続けよう`
+    : `${quickTimer.doneMessage || ""} 区切りのいいところで休憩しましょう`;
+}
+
+// 休憩中の表示です。休憩の時間が終わったら知らせて、始める前に戻ります。
+function renderBreak() {
+  const elapsed = Math.max(0, Math.floor((Date.now() - quickTimer.breakStartedAt) / 1000));
+  const remaining = Math.max(0, quickTimer.breakMinutes * 60 - elapsed);
+  quickStartDisplay.textContent = formatShortClock(remaining);
+  quickStartMessage.textContent = "休憩中。体を伸ばしましょう ☕";
+  quickFinishButton.textContent = "休憩を終える";
+  if (remaining === 0) {
+    playTimerSound();
+    endBreak("休憩おわり！ 次も気軽に始めましょう");
+  }
+}
+
+// 1秒ごとに表示を更新します。
+function startQuickInterval() {
+  clearInterval(quickInterval);
+  quickInterval = window.setInterval(renderQuickStart, 250);
+}
+
+function stopQuickInterval() {
+  clearInterval(quickInterval);
+  quickInterval = null;
+}
+
+// 「▶ 5分だけやってみる」（または「▶ 25分 集中する」）：何も選ばずに、すぐ始めます。
+function startQuickTimer() {
+  // iPhone で音を鳴らすため、ボタンを押したときに音の準備をします。
+  if (settings.soundEnabled) {
+    getAudioContext();
+  }
+  quickTimer = {
+    phase: "running",
+    startedAt: Date.now(),
+    date: toDateText(new Date()),
+    notifyMinutes: getNotifyMinutes(),
+    notified: false
+  };
+  saveQuickTimer();
+  renderQuickStart();
+  startQuickInterval();
+}
+
+// 「終了して記録する」：時間を止めて、科目を選ぶ画面にします（前回の科目を最初から選んでおく）。
+// 休憩中は、このボタンが「休憩を終える」になります。
+function onQuickFinishClick() {
+  if (quickTimer.phase === "break") {
+    endBreak("休憩を終えました。次も気軽に始めましょう");
+    return;
+  }
+  stopQuickInterval();
+  quickTimer.stoppedAt = Date.now();
+  quickTimer.phase = "picking";
+  saveQuickTimer();
+  quickSelectedSubject = quickTimer.subject || getLastSubject();
+  quickMemoInput.value = quickTimer.memo || "";
+  renderQuickStart();
+}
+
+// 選んだ科目とメモで、通常の学習記録として保存します。
+function saveQuickRecord() {
+  if (!quickSelectedSubject) {
+    return;
+  }
+  const minutes = getQuickMinutes();
+  const subject = quickSelectedSubject;
+  records.push({
+    id: makeId(),
+    date: quickTimer.date,
+    subject,
+    minutes,
+    memo: quickMemoInput.value.trim(),
+    createdAt: Date.now()
+  });
+  saveRecords();
+  renderRecords();
+  quickMemoInput.value = "";
+  const savedMessage = `${subject}を${formatDuration(minutes)}記録しました。${pickMessage(quickSavedMessages)}`;
+
+  // 「時間で知らせる」のときは、そのまま休憩の時間を数えます。
+  if (settings.cardTimer === "alarm") {
+    quickTimer = { phase: "break", breakStartedAt: Date.now(), breakMinutes: settings.breakMinutes };
+    saveQuickTimer();
+    renderQuickStart();
+    startQuickInterval();
+    formMessage.textContent = savedMessage;
+    return;
+  }
+
+  quickTimer = null;
+  saveQuickTimer();
+  renderQuickStart();
+  quickStartMessage.textContent = savedMessage;
+}
+
+// 休憩を終えて、始める前の状態に戻します。
+function endBreak(message) {
+  stopQuickInterval();
+  quickTimer = null;
+  saveQuickTimer();
+  renderQuickStart();
+  quickStartMessage.textContent = message;
+}
+
+// 記録しないで、始める前の状態に戻します。
+function discardQuickTimer() {
+  stopQuickInterval();
+  quickTimer = null;
+  quickMemoInput.value = "";
+  saveQuickTimer();
+  renderQuickStart();
+}
+
+// 科目を選ぶ画面で書いたメモは、再読み込みしても消えないよう一時保存します。
+quickMemoInput.addEventListener("input", () => {
+  if (quickTimer && quickTimer.phase === "picking") {
+    quickTimer.memo = quickMemoInput.value;
+    saveQuickTimer();
+  }
+});
+
+// 設定画面の「画面のタイマー」に、今の設定を入れます。
+function fillCardTimerSetting() {
+  cardTimerQuickInput.checked = settings.cardTimer !== "alarm";
+  cardTimerAlarmInput.checked = settings.cardTimer === "alarm";
+}
+
+quickStartButton.addEventListener("click", startQuickTimer);
+quickFinishButton.addEventListener("click", onQuickFinishClick);
+quickSaveButton.addEventListener("click", saveQuickRecord);
+quickDiscardButton.addEventListener("click", discardQuickTimer);
+
 // ページを開いたときに、保存済みの記録と合計を表示します。
 restoreDashboardOrder();
 renderSubjectOptions();
 renderTodos();
 renderRecords();
-restoreTimer();
-renderTimerDisplay();
+fillCardTimerSetting();
+renderQuickStart();
+if (quickTimer && (quickTimer.phase === "running" || quickTimer.phase === "break")) {
+  startQuickInterval();
+}
+if (quickTimer && quickTimer.phase === "picking") {
+  quickSelectedSubject = quickTimer.subject || getLastSubject();
+  quickMemoInput.value = quickTimer.memo || "";
+  renderQuickSubjects();
+}
