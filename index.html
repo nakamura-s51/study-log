@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Study Log</title>
   <!-- ?v= の数字は「版」です。更新したら数字を変えると、スマホでも新しいファイルが読み込まれます -->
-  <link rel="stylesheet" href="style.css?v=2026112804">
+  <link rel="stylesheet" href="style.css?v=2026112805">
 </head>
 <body>
   <main class="app">
@@ -340,6 +340,20 @@
       </section>
     </dialog>
   </main>
-  <script src="script.js?v=2026112804"></script>
+  <!--
+    JavaScript は役割ごとにファイルを分けています（くわしくは js/main.js の最初の説明）。
+    上から順番に読み込まれるので、並び順に意味があります。
+    ※ import / export（モジュール）を使わないのは、index.html をダブルクリックで開いたとき
+      （file:// で開いたとき）に、ブラウザの安全の決まりでモジュールが読み込めないためです。
+  -->
+  <script src="js/utils.js?v=2026112805"></script>
+  <script src="js/data.js?v=2026112805"></script>
+  <script src="js/settings.js?v=2026112805"></script>
+  <script src="js/dashboard.js?v=2026112805"></script>
+  <script src="js/records.js?v=2026112805"></script>
+  <script src="js/backup.js?v=2026112805"></script>
+  <script src="js/todo.js?v=2026112805"></script>
+  <script src="js/timer.js?v=2026112805"></script>
+  <script src="js/main.js?v=2026112805"></script>
 </body>
 </html>
