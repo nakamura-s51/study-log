@@ -1,4 +1,23 @@
-/* 落ち着いたブルーグリーンを基調にした共通スタイルです。 */
+/* =============================================================
+   style.css：Study Log の見た目
+   -------------------------------------------------------------
+   落ち着いたブルーグリーンを基調にしています。
+
+   【色の決め方：CSS 変数】
+     下の :root に「--ink（文字の色）」「--main（メインの色）」のような変数をまとめています。
+     各部品は var(--ink) のように変数を使うので、テーマ（ocean / sage / night）を切り替えるときは、
+     html[data-theme="night"] { ... } で変数の値を変えるだけで、全体の色が変わります。
+
+   【このファイルの並び（エディタで「=====」を検索すると、見出しに移動できます）】
+     ・色の変数とテーマ（ocean / sage / night）
+     ・画面全体・ヘッダー・設定画面・数字のカード・記録・グラフ・カレンダー・ToDo
+     ・スマホなど、せまい画面のとき（@media）
+     ・まずは5分だけ（画面のタイマー）
+     ・ナイトテーマで、まぶしく見えるところをおさえる
+     ・習慣の表示（今日の一歩・今週の ●）
+   ============================================================= */
+
+/* ===== 色の変数とテーマ ===== */
 :root {
   --ink: #26373b;
   --muted: #748185;
@@ -44,24 +63,25 @@ html[data-theme="sage"] {
 
 html[data-theme="night"] {
   color-scheme: dark;
-  --ink: #e1e9e8;
-  --muted: #9aabaa;
-  --line: #3b5053;
-  --paper: #1d2b2e;
+  /* 目が疲れないよう、文字は真っ白にせず、背景との差を少しおさえています */
+  --ink: #cdd7d5;
+  --muted: #92a2a0;
+  --line: #33474a;
+  --paper: #1a272a;
   --bg: #142023;
-  --main: #77a6a4;
-  --main-dark: #9fc2b7;
-  --accent: #8eae9c;
-  --soft-green: #263a36;
-  --soft-blue: #26383e;
-  --surface: #223236;
-  --input-surface: #1a282b;
-  --calendar-idle: #29383a;
-  --track: #3b4e50;
-  --study-low: #334940;
-  --study-medium: #456255;
-  --study-high: #587565;
-  --app-shadow: rgba(0, 0, 0, 0.24);
+  --main: #6e9b98;
+  --main-dark: #9dbdb3;
+  --accent: #7f9f8f;
+  --soft-green: #21312e;
+  --soft-blue: #22323a;
+  --surface: #1e2c2f;
+  --input-surface: #182427;
+  --calendar-idle: #233134;
+  --track: #2f4245;
+  --study-low: #2d423a;
+  --study-medium: #3c5649;
+  --study-high: #4c6a59;
+  --app-shadow: rgba(0, 0, 0, 0.3);
 }
 
 html[data-text-size="small"] {
@@ -144,25 +164,6 @@ button {
   align-self: flex-end;
   align-items: center;
   gap: 16px;
-}
-
-.theme-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.theme-control select {
-  min-height: 32px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--input-surface);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
 }
 
 .settings-button {
@@ -570,7 +571,8 @@ h1 {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* 今日・今週・連続記録の3つ（今週は ● が並ぶので少し広く） */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 11px;
   margin: 20px 0 30px;
 }
@@ -589,11 +591,6 @@ h1 {
 .summary-week {
   border-top-color: #70958b;
   background: #f5f8f6;
-}
-
-.summary-month {
-  border-top-color: #8299a1;
-  background: #f4f7f8;
 }
 
 .summary-streak {
@@ -660,121 +657,6 @@ h1 {
   background: var(--surface);
 }
 
-.timer-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 14px;
-  padding: 13px 15px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: 5px;
-  background: #f5f8f6;
-}
-
-.timer-panel.is-running {
-  border-left-color: var(--main-dark);
-  background: #eef4f1;
-}
-
-.timer-copy .eyebrow {
-  margin-bottom: 4px;
-}
-
-.timer-status {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-/* 科目が入っていないときの注意（赤い文字と、赤い枠） */
-.timer-status.is-warning {
-  color: #b42318;
-  font-weight: 700;
-}
-
-.field input.needs-input,
-.field select.needs-input {
-  border-color: #b42318;
-  outline: 2px solid rgba(180, 35, 24, 0.15);
-}
-
-html[data-theme="night"] .timer-status.is-warning {
-  color: #ff9b8f;
-}
-
-/* タイマーの使い方（測るだけ / 時間で知らせる）を選ぶボタン */
-.timer-mode {
-  display: inline-flex;
-  margin-top: 8px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--input-surface);
-}
-
-.timer-mode label {
-  position: relative;
-  cursor: pointer;
-}
-
-/* 丸いラジオボタン自体は見えなくして、文字の部分をボタンのように見せる */
-.timer-mode input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.timer-mode span {
-  display: block;
-  padding: 5px 11px;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.timer-mode input:checked + span {
-  background: var(--main-dark);
-  color: #ffffff;
-  font-weight: 700;
-}
-
-.timer-mode input:focus-visible + span {
-  outline: 2px solid var(--main);
-  outline-offset: -2px;
-}
-
-.timer-mode input:disabled + span {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.timer-display {
-  color: var(--main-dark);
-  font-family: "Avenir Next", "Hiragino Sans", "Yu Gothic", sans-serif;
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.timer-actions {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.timer-actions button {
-  min-height: 34px;
-  padding: 0 11px;
-  white-space: nowrap;
-}
-
-.timer-actions button[hidden] {
-  display: none;
-}
-
-.timer-actions button:disabled,
 .primary-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -1164,16 +1046,14 @@ html[data-theme="night"] .timer-status.is-warning {
   font-variant-numeric: tabular-nums;
 }
 
-.subject-track,
-.goal-progress {
+.subject-track {
   height: 8px;
   overflow: hidden;
   border-radius: 4px;
   background: #e8efed;
 }
 
-.subject-bar,
-.goal-progress span {
+.subject-bar {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -1320,12 +1200,6 @@ html[data-theme="night"] .timer-status.is-warning {
   background: var(--study-high);
 }
 
-.goal-form {
-  display: grid;
-  gap: 13px;
-}
-
-.goal-form .field input,
 .todo-form input {
   width: 100%;
   min-width: 0;
@@ -1339,63 +1213,14 @@ html[data-theme="night"] .timer-status.is-warning {
   font-size: 12px;
 }
 
-.goal-form .field input:focus,
 .todo-form input:focus {
   outline: 2px solid rgba(82, 125, 125, 0.18);
   border-color: var(--main);
 }
 
-/* 今週の目標「0時間 / 10時間」の表示 */
-.goal-summary-label {
-  margin: 0 0 4px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.goal-summary-value {
-  margin: 0 0 9px;
-  color: var(--muted);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-
-.goal-summary-value strong {
-  color: var(--main-dark);
-  font-size: 22px;
-}
-
-.goal-progress-copy p {
-  margin: 7px 0 0;
-  color: var(--main-dark);
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .goal-settings-button {
   margin-top: 12px;
   min-height: 34px;
-}
-
-.goal-progress {
-  height: 9px;
-}
-
-.goal-fields-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.goal-form .form-actions {
-  margin-top: 0;
-}
-
-.goal-form .primary-button {
-  min-height: 34px;
-}
-
-.goal-form .form-message {
-  font-size: 10px;
 }
 
 .exam-countdown {
@@ -1492,9 +1317,240 @@ html[data-theme="night"] .timer-status.is-warning {
   clip-path: inset(50%);
 }
 
+/* ===== まずは5分だけ ===== */
+.quick-start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px 18px;
+  margin-top: 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--main);
+  border-radius: 8px;
+  background: var(--soft-green);
+}
+
+.quick-start[data-phase="running"],
+.quick-start[data-phase="break"] {
+  border-left-color: var(--main-dark);
+}
+
+/* 知らせる時間をこえたら、明るい色でお祝いします（計測はそのまま続く） */
+.quick-start[data-phase="notified"] {
+  border-left-color: #d9a441;
+  background: #fbf6ea;
+}
+
+.quick-start-copy .eyebrow {
+  margin-bottom: 3px;
+}
+
+.quick-start-copy h2 {
+  margin: 0;
+  color: var(--ink);
+  font-family: "Avenir Next", "Hiragino Sans", "Yu Gothic", sans-serif;
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.quick-start-message {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.quick-start[data-phase="notified"] .quick-start-message {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.quick-start-display {
+  color: var(--main-dark);
+  font-family: "Avenir Next", "Hiragino Sans", "Yu Gothic", sans-serif;
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.quick-start-display[hidden],
+.quick-start-actions button[hidden],
+.quick-subject-picker[hidden] {
+  display: none;
+}
+
+.quick-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 一番大きく、押したくなるボタン */
+.quick-start-button {
+  min-height: 48px;
+  padding: 0 24px;
+  border: none;
+  border-radius: 999px;
+  background: var(--main-dark);
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px var(--app-shadow);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.quick-start-button:hover {
+  background: #24484d;
+  transform: translateY(-1px);
+}
+
+.quick-start-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* 科目を選ぶところ（カードの横幅いっぱい） */
+.quick-subject-picker {
+  grid-column: 1 / -1;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.quick-subject-title {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quick-subject-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick-subject {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--subject-color, var(--main));
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* 選んでいる科目 */
+.quick-subject[aria-checked="true"] {
+  border-color: var(--main-dark);
+  border-left-color: var(--subject-color, var(--main));
+  background: var(--main-dark);
+  color: white;
+  font-weight: 700;
+}
+
+/* ひとことメモ（科目の下） */
+.quick-memo {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quick-memo small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.quick-memo input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--input-surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+/* 手で記録する欄（ふだんはたたんでおく） */
+.manual-entry > summary {
+  display: inline-block;
+  padding: 8px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--main-dark);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.manual-entry > summary::-webkit-details-marker {
+  display: none;
+}
+
+.manual-entry[open] > summary {
+  margin-bottom: 12px;
+}
+
+/* 設定：画面のタイマーの種類 */
+.card-timer-setting {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: none;
+}
+
+.card-timer-setting legend {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.card-timer-setting label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.quick-subject-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
 @media (max-width: 650px) {
   body {
     padding: 0;
+  }
+
+  .quick-start {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .quick-start-actions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  .quick-start-actions button {
+    flex: 1;
   }
 
   .app {
@@ -1539,15 +1595,6 @@ html[data-theme="night"] .timer-status.is-warning {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .timer-panel {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
-  }
-
-  .timer-actions {
-    grid-column: 1 / -1;
-  }
-
   .storage-note {
     align-self: flex-end;
   }
@@ -1564,6 +1611,12 @@ html[data-theme="night"] .timer-status.is-warning {
   .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  /* 今週の ● は横に並べたいので、1行まるごと使う */
+  .summary-week {
+    grid-column: 1 / -1;
+    order: 3;
   }
 
   .summary-item {
@@ -1613,10 +1666,6 @@ html[data-theme="night"] .timer-status.is-warning {
     padding: 12px;
   }
 
-  .goal-fields-row {
-    grid-template-columns: 1fr;
-  }
-
   .calendar-day,
   .calendar-empty {
     min-height: 42px;
@@ -1649,9 +1698,7 @@ html[data-theme="night"] .calendar-controls button {
 }
 
 html[data-theme="night"] .summary-week,
-html[data-theme="night"] .summary-month,
 html[data-theme="night"] .summary-streak,
-html[data-theme="night"] .timer-panel,
 html[data-theme="night"] .todo-item.is-done {
   background-color: var(--soft-green);
 }
@@ -1659,9 +1706,7 @@ html[data-theme="night"] .todo-item.is-done {
 html[data-theme="night"] .field input,
 html[data-theme="night"] .field select,
 html[data-theme="night"] .field textarea,
-html[data-theme="night"] .goal-form .field input,
 html[data-theme="night"] .todo-form input,
-html[data-theme="night"] .theme-control select,
 html[data-theme="night"] .settings-number input,
 html[data-theme="night"] .settings-fields select {
   border-color: var(--line);
@@ -1694,8 +1739,7 @@ html[data-theme="night"] .record-duration {
   color: var(--ink);
 }
 
-html[data-theme="night"] .subject-track,
-html[data-theme="night"] .goal-progress {
+html[data-theme="night"] .subject-track {
   background-color: var(--track);
 }
 
@@ -1706,4 +1750,109 @@ html[data-theme="night"] .exam-countdown {
 
 html[data-theme="night"] .todo-delete:hover {
   background-color: var(--soft-green);
+}
+
+/* ===== ナイトテーマ：まぶしく見えるところをおさえる ===== */
+/* ボタン：明るい色の大きな塊にならないよう、落ち着いた緑に、やわらかい白の文字 */
+html[data-theme="night"] .primary-button,
+html[data-theme="night"] .quick-start-button,
+html[data-theme="night"] .quick-subject[aria-checked="true"] {
+  border-color: #3d6a66;
+  background-color: #3d6a66;
+  color: #e4edeb;
+}
+
+html[data-theme="night"] .primary-button:hover,
+html[data-theme="night"] .quick-start-button:hover {
+  background-color: #47776f;
+}
+
+/* 知らせる時間をこえたときの金色：暗い背景に合わせて、光りすぎない色に */
+html[data-theme="night"] .quick-start[data-phase="notified"] {
+  border-left-color: #b8913f;
+  background-color: #2a2a20;
+}
+
+/* 科目ごとのグラフの色：鮮やかすぎると光って見えるので、少しおさえる */
+html[data-theme="night"] .subject-bar,
+html[data-theme="night"] .quick-subject {
+  filter: saturate(0.75) brightness(0.85);
+}
+
+html[data-theme="night"] .quick-subject[aria-checked="true"] {
+  filter: none;
+}
+
+/* 入力欄の見出しが暗い背景に沈まないように */
+html[data-theme="night"] .field label {
+  color: var(--muted);
+}
+
+html[data-theme="night"] .quick-memo input {
+  border-color: var(--line);
+  background-color: var(--input-surface);
+}
+
+html[data-theme="night"] .clear-data-button {
+  color: #e0a39b;
+}
+
+html[data-theme="night"] .clear-data-button:hover {
+  border-color: #6b3f3a;
+  background-color: #33231f;
+}
+
+/* ===== 習慣の表示（今日の一歩・今週の ●） ===== */
+.summary-today.is-done .streak-message,
+.summary-week.is-done .streak-message {
+  color: var(--main-dark);
+  font-weight: 700;
+}
+
+.week-dots {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+/* 1日分の丸（中に曜日を書く） */
+.week-dot {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  max-width: 30px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* 勉強した日：塗りつぶす */
+.week-dot.is-done {
+  border-color: var(--main);
+  background: var(--main);
+  color: var(--paper);
+}
+
+/* 今日：太い枠で目立たせる */
+.week-dot.is-today {
+  border-width: 2px;
+  border-color: var(--main-dark);
+}
+
+/* これからの日：うすく */
+.week-dot.is-future {
+  opacity: 0.45;
+}
+
+/* カレンダーの見出しの下：この月の合計 */
+.calendar-month-total {
+  margin: -4px 0 10px;
+  color: var(--main-dark);
+  font-size: 13px;
+  font-weight: 700;
 }
